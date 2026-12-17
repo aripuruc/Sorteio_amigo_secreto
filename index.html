@@ -1,19 +1,587 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Amigo Secreto</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f3ed;color:#203b32;font:16px system-ui}main{max-width:620px;margin:32px auto;padding:24px;background:white;border-radius:20px;box-shadow:0 8px 40px #0001}h1{text-align:center;margin:8px}p{line-height:1.5;color:#64736b}header{text-align:center;margin-bottom:24px}.gift{font-size:48px}label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px}input,button{font:inherit;border-radius:9px;padding:12px;border:1px solid #d5ddd7;width:100%}button{background:#245b45;color:white;border:0;cursor:pointer;font-weight:600;margin-top:10px}button.secondary{background:#edf2ee;color:#245b45}button:disabled{opacity:.5;cursor:default}.row{display:flex;gap:10px;align-items:center;border-bottom:1px solid #eee;padding:12px 0}.row span{flex:1;overflow-wrap:anywhere}.row button{width:auto;margin:0;font-size:14px}.small{font-size:12px;color:#68766d}.error{color:#a52c38}#result{text-align:center}#nameResult{font-size:32px;color:#245b45;font-weight:bold} [hidden]{display:none!important}@media(max-width:650px){main{margin:12px;padding:20px}}textarea{width:100%;font:inherit;padding:12px;border:1px solid #d5ddd7;border-radius:9px;resize:vertical}#wishlist{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}</style><main><header><div class="gift">🎁</div><h1>Amigo Secreto da Família Leite</h1><p>Um presente, uma surpresa, um segredo.</p></header><section id="setup"><label>Nome do evento</label><input id="event" value="Amigo Secreto de Natal"><label>Data</label><input id="details" placeholder="25/12"><label>Valor do presente (sugestão)</label><input id="details" placeholder="R$ 100"><label>Nome do participante</label><input id="person" placeholder="Nome"><label>WhatsApp com DDD</label><input id="phone" type="tel" placeholder="(63) 99999-9999"><button class="secondary" id="add">+ Adicionar participante</button><h3 id="count">Participantes (0)</h3><div id="people"></div><button id="draw">Realizar sorteio secreto</button><label>Endereço público deste aplicativo</label><input id="base" type="url" placeholder="https://seu-site.com/amigo_secreto.html"><p class="small">Para compartilhar resultados, publique este arquivo em um site HTTPS e informe seu endereço. Arquivos locais não abrem no celular de outras pessoas.</p></section><section id="sending" hidden><h2>✓ Sorteio realizado</h2><p>Envie o link individual de cada participante. Não abra os links para preservar a surpresa.</p><div id="links"></div><p class="small">Abrir o WhatsApp não confirma o envio. Confira se enviou cada mensagem. Os links são privados por posse: qualquer pessoa com o link pode revelar o resultado.</p><button class="secondary" id="adminList">Lista de presentes</button><button class="secondary" id="reset">Novo sorteio</button></section><section id="result" hidden><h2 id="hello"></h2><p id="info"></p><button id="reveal">Revelar meu amigo secreto</button><div id="nameResult" hidden></div><p id="secret" hidden>🤫 Guarde esse segredo!</p><div id="giftActions" hidden><button id="myGift">Minha sugestão de presente</button><button class="secondary" id="viewGifts">Lista de presentes</button></div></section><section id="giftPanel" hidden><h2 id="giftTitle">Lista de presentes</h2><div id="giftEdit" hidden><textarea id="suggestion" maxlength="2000" rows="5" placeholder="O que você gostaria de ganhar?"></textarea><button id="saveGift">Salvar sugestão</button></div><div id="wishlist"></div><button class="secondary" id="closeGifts">Voltar</button></section><p id="error" class="error" role="alert"></p></main><script>
-const $=id=>document.getElementById(id), enc=new TextEncoder(), dec=new TextDecoder();let people=[], links=[], giftContext=null, giftReturn=null;const b64=a=>btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');const unb=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));function err(s=''){$('error').textContent=s}function render(){$('count').textContent=`Participantes (${people.length})`;$('people').replaceChildren();people.forEach((p,i)=>{let r=document.createElement('div');r.className='row';let s=document.createElement('span');s.textContent=p.name+' · +'+p.phone;let b=document.createElement('button');b.className='secondary';b.textContent='Remover';b.onclick=()=>{people.splice(i,1);render()};r.append(s,b);$('people').append(r)})} $('add').onclick=()=>{err();let name=$('person').value.trim(),phone=$('phone').value.replace(/\D/g,'');if(phone.length===10||phone.length===11)phone='55'+phone;if(!name||!/^[1-9]\d{11,14}$/.test(phone))return err('Informe nome e WhatsApp válido com DDD.');if(people.some(p=>p.phone===phone||p.name.toLowerCase()===name.toLowerCase()))return err('Nome ou telefone já cadastrado. Use nomes distintos.');people.push({name,phone});$('person').value=$('phone').value='';render();$('person').focus()};function rand(n){let a=new Uint32Array(1),limit=4294967296-4294967296%n;do{crypto.getRandomValues(a)}while(a[0]>=limit);return a[0]%n}async function token(data){let key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);let iv=crypto.getRandomValues(new Uint8Array(12));let cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(data)));return [b64(new Uint8Array(await crypto.subtle.exportKey('raw',key))),b64(iv),b64(new Uint8Array(cipher))].join('.')}
-function showLinks(){ $('setup').hidden=true;$('sending').hidden=false;$('links').replaceChildren();links.forEach((p,i)=>{let r=document.createElement('div');r.className='row';let s=document.createElement('span');s.textContent=p.name;let b=document.createElement('button');b.textContent=p.opened?'Abrir novamente':'Enviar WhatsApp';b.onclick=()=>{window.open('https://wa.me/'+p.phone+'?text='+encodeURIComponent(`🎁 Olá, ${p.name}! Seu amigo secreto foi sorteado. Revele seu resultado pelo link individual: ${p.url}\n🤫 Não compartilhe seu link!`),'_blank','noopener,noreferrer');p.opened=true;b.textContent='Abrir novamente';save()};r.append(s,b);$('links').append(r)})}function save(){try{localStorage.setItem('amigo-secreto-links-v1',JSON.stringify(links))}catch{err('Não foi possível salvar os links neste navegador. Não feche a página antes de enviar.')}}
-$('draw').onclick=async()=>{err();if(people.length<2)return err('Adicione pelo menos dois participantes.');let base;try{base=new URL($('base').value);if(base.protocol!=='https:')throw Error();base.hash=''}catch{return err('Informe o endereço HTTPS público do aplicativo.')}if(!crypto.subtle)return err('Abra o aplicativo em HTTPS para realizar o sorteio.');$('draw').disabled=true;try{let order;do{order=people.map((_,i)=>i);for(let i=order.length-1;i>0;i--){let j=rand(i+1);[order[i],order[j]]=[order[j],order[i]]}}while(order.some((v,i)=>v===i));const giftEvent=await createGiftEvent(people);links=await Promise.all(people.map(async(p,i)=>({name:p.name,phone:p.phone,giftEvent:giftEvent.id,url:base.href+'#r='+await token({person:p.name,target:people[order[i]].name,event:$('event').value,details:$('details').value,gift:giftEvent.members[i]})})));save();people=[];showLinks()}catch(e){err(e.message||'Não foi possível realizar o sorteio. Tente novamente.')}finally{$('draw').disabled=false}};$('reset').onclick=()=>{if(confirm('Apagar os links salvos e iniciar outro sorteio? Os links já enviados continuarão válidos.')){localStorage.removeItem('amigo-secreto-links-v1');location.reload()}};async function init(){if(location.hash.startsWith('#r=')){$('setup').hidden=true;$('result').hidden=false;try{let [k,iv,c]=location.hash.slice(3).split('.').map(unb);let key=await crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt']);let d=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,c)));$('hello').textContent='Olá, '+d.person+'!';$('info').textContent=d.event+(d.details?' · '+d.details:'');$('reveal').onclick=()=>{$('nameResult').textContent=d.target;$('nameResult').hidden=false;$('secret').hidden=false;$('reveal').hidden=true;giftContext=d.gift||null;$('giftActions').hidden=!giftContext}}catch{$('reveal').hidden=true;err('Link inválido ou incompleto. Solicite o link original.')}return}if(location.protocol==='https:')$('base').value=location.href.split('#')[0];try{let saved=JSON.parse(localStorage.getItem('amigo-secreto-links-v1')||'[]');if(saved.length){links=saved;showLinks()}}catch{}}
-const firebaseConfig = {
-  apiKey: "AIzaSyAO0c8WRYgkEUG1or_oeLsebj38azopG_8",
-  authDomain: "amigo-secreto-leite.firebaseapp.com",
-  projectId: "amigo-secreto-leite",
-  storageBucket: "amigo-secreto-leite.firebasestorage.app",
-  messagingSenderId: "49626286468",
-  appId: "1:49626286468:web:43d61f5bfeb66dc6a075d1"
-};
-let backend;
-async function dbReady(){if(backend)return backend;if(firebaseConfig.projectId==='COLE_AQUI')throw Error('Configure o Firebase no arquivo index.html antes de sortear.');const [a,b,c]=await Promise.all([import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'),import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'),import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js')]);const app=a.initializeApp(firebaseConfig),auth=b.getAuth(app);await auth.authStateReady();if(!auth.currentUser)await b.signInAnonymously(auth);return backend={...c,db:c.getFirestore(app),uid:auth.currentUser.uid};}
-const randomId=()=>b64(crypto.getRandomValues(new Uint8Array(24)));
-async function createGiftEvent(people){const f=await dbReady(),id=randomId(),batch=f.writeBatch(f.db),members=people.map(()=>({event:id,id:randomId(),secret:randomId()}));batch.set(f.doc(f.db,'events',id),{owner:f.uid});people.forEach((p,i)=>{const m=members[i];batch.set(f.doc(f.db,'events',id,'gifts',m.id),{name:p.name,suggestion:''});batch.set(f.doc(f.db,'events',id,'claims',m.id),{secret:m.secret,owner:''});});await batch.commit();return {id,members};}
-async function openGifts(edit,admin=false){err();giftReturn=admin?'sending':'result';const event=admin?links[0]?.giftEvent:giftContext?.event;if(!event)return err('Este sorteio antigo não possui lista de presentes.');try{const f=await dbReady();$('giftEdit').hidden=!edit;$('giftTitle').textContent=edit?'Minha sugestão de presente':'Lista de presentes';$('wishlist').replaceChildren();if(edit){const snap=await f.getDoc(f.doc(f.db,'events',event,'gifts',giftContext.id));$('suggestion').value=snap.data()?.suggestion||'';}else{const snap=await f.getDocs(f.collection(f.db,'events',event,'gifts'));const rows=snap.docs.map(d=>d.data()).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));for(const p of rows){const row=document.createElement('div');row.className='row';const span=document.createElement('span'),name=document.createElement('strong'),desc=document.createElement('p');name.textContent=p.name;desc.textContent=p.suggestion||'Ainda não informou sugestões.';span.append(name,desc);row.append(span);$('wishlist').append(row);}}$(giftReturn).hidden=true;$('giftPanel').hidden=false;}catch(e){err(e.message||'Não foi possível acessar a lista.');}}
-$('myGift').onclick=()=>openGifts(true);$('viewGifts').onclick=()=>openGifts(false);$('adminList').onclick=()=>openGifts(false,true);$('closeGifts').onclick=()=>{$('giftPanel').hidden=true;$(giftReturn).hidden=false;err()};$('saveGift').onclick=async()=>{err();$('saveGift').disabled=true;try{const f=await dbReady(),m=giftContext,batch=f.writeBatch(f.db);batch.update(f.doc(f.db,'events',m.event,'claims',m.id),{secret:m.secret,owner:f.uid});batch.update(f.doc(f.db,'events',m.event,'gifts',m.id),{suggestion:$('suggestion').value.trim()});await batch.commit();await openGifts(false);}catch(e){err(e.message||'Não foi possível salvar.');}finally{$('saveGift').disabled=false}};
-init();</script></html>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Amigo Secreto</title>
+    <!-- Estilos: layout, formulários, botões e responsividade. -->
+    <style>
+        * {
+            box-sizing:border-box
+        }
+        body {
+            margin:0;
+            background:#f5f3ed;
+            color:#203b32;
+            font:16px system-ui
+        }
+        main {
+            max-width:620px;
+            margin:32px auto;
+            padding:24px;
+            background:white;
+            border-radius:20px;
+            box-shadow:0 8px 40px #0001
+        }
+        h1 {
+            text-align:center;
+            margin:8px
+        }
+        p {
+            line-height:1.5;
+            color:#64736b
+        }
+        header {
+            text-align:center;
+            margin-bottom:24px
+        }
+        .gift {
+            font-size:48px
+        }
+        label {
+            display:block;
+            font-size:13px;
+            font-weight:600;
+            margin:12px 0 5px
+        }
+        input,button {
+            font:inherit;
+            border-radius:9px;
+            padding:12px;
+            border:1px solid #d5ddd7;
+            width:100%
+        }
+        button {
+            background:#245b45;
+            color:white;
+            border:0;
+            cursor:pointer;
+            font-weight:600;
+            margin-top:10px
+        }
+        button.secondary {
+            background:#edf2ee;
+            color:#245b45
+        }
+        button:disabled {
+            opacity:.5;
+            cursor:default
+        }
+        .row {
+            display:flex;
+            gap:10px;
+            align-items:center;
+            border-bottom:1px solid #eee;
+            padding:12px 0
+        }
+        .row span {
+            flex:1;
+            overflow-wrap:anywhere
+        }
+        .row button {
+            width:auto;
+            margin:0;
+            font-size:14px
+        }
+        .small {
+            font-size:12px;
+            color:#68766d
+        }
+        .error {
+            color:#a52c38
+        }
+        #result {
+            text-align:center
+        }
+        #nameResult {
+            font-size:32px;
+            color:#245b45;
+            font-weight:bold
+        }
+        [hidden] {
+            display:none!important
+        }
+        @media(max-width:650px) {
+            main {
+                margin:12px;
+                padding:20px
+            }
+        }
+        textarea {
+            width:100%;
+            font:inherit;
+            padding:12px;
+            border:1px solid #d5ddd7;
+            border-radius:9px;
+            resize:vertical
+        }
+        #wishlist {
+            text-align:left;
+            white-space:pre-wrap;
+            overflow-wrap:anywhere
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <div class="gift">🎁</div>
+            <h1>Amigo Secreto</h1>
+            <p>Um presente, uma surpresa, um segredo.</p>
+        </header>
+        <!-- Cadastro do evento e participantes -->
+        <section id="setup">
+            <label>Nome do evento</label>
+            <input id="event" value="Amigo Secreto de Natal"/>
+            <label for="eventDate">Data da revelação (opcional)</label>
+            <input id="eventDate" type="date"/>
+            <label for="giftValue">Valor do presente (R$) (opcional)</label>
+            <input id="giftValue" min="0" placeholder="100,00" step="0.01" type="number"/>
+            <label>Nome do participante</label>
+            <input id="person" placeholder="Nome"/>
+            <label>WhatsApp com DDD</label>
+            <input id="phone" placeholder="(63) 99999-9999" type="tel"/>
+            <button class="secondary" id="add">+ Adicionar participante</button>
+            <h3 id="count">Participantes (0)</h3>
+            <div id="people">
+            </div>
+            <button id="draw">Realizar sorteio secreto</button>
+            <p class="small">Mínimo de 2 participantes. Ninguém tira a si mesmo. Cada pessoa recebe um único nome.</p>
+            <label>Endereço público deste aplicativo</label>
+            <input id="base" placeholder="https://seu-site.com/amigo_secreto.html" type="url"/>
+            <p class="small">Para compartilhar resultados, publique este arquivo em um site HTTPS e informe seu endereço. Arquivos locais não abrem no celular de outras pessoas.</p>
+        </section>
+        <!-- Painel do organizador e envio de links -->
+        <section hidden="" id="sending">
+            <h2>✓ Sorteio realizado</h2>
+            <p>Envie o link individual de cada participante. Não abra os links para preservar a surpresa.</p>
+            <div id="links">
+            </div>
+            <p class="small">Abrir o WhatsApp não confirma o envio. Confira se enviou cada mensagem. Os links são privados por posse: qualquer pessoa com o link pode revelar o resultado.</p>
+            <button class="secondary" id="adminList">Lista de presentes</button>
+            <button class="secondary" id="reset">Novo sorteio</button>
+        </section>
+        <!-- Revelação individual do resultado -->
+        <section hidden="" id="result">
+            <h2 id="hello">
+            </h2>
+            <p id="info">
+            </p>
+            <button id="reveal">Revelar meu amigo secreto</button>
+            <div hidden="" id="nameResult">
+            </div>
+            <p hidden="" id="secret">🤫 Guarde esse segredo!</p>
+            <div hidden="" id="giftActions">
+                <button id="myGift">Minha sugestão de presente</button>
+                <button class="secondary" id="viewGifts">Lista de presentes</button>
+            </div>
+        </section>
+        <!-- Edição e consulta das sugestões -->
+        <section hidden="" id="giftPanel">
+            <h2 id="giftTitle">Lista de presentes</h2>
+            <div hidden="" id="giftEdit">
+                <textarea id="suggestion" maxlength="2000" placeholder="O que você gostaria de ganhar?" rows="5">
+                </textarea>
+                <button id="saveGift">Salvar sugestão</button>
+            </div>
+            <p aria-live="polite" id="giftStatus" role="status">
+            </p>
+            <div id="wishlist">
+            </div>
+            <button class="secondary" id="closeGifts">Voltar</button>
+        </section>
+        <p class="error" id="error" role="alert">
+        </p>
+    </main>
+
+    <!-- Lógica do aplicativo: sorteio, WhatsApp e Firebase. -->
+    <script>
+
+        // 01. Utilitários de DOM e codificação UTF-8.
+        const $ = id => document.getElementById(id), enc = new TextEncoder(), dec = new TextDecoder();
+
+        // 02. Estado local: participantes, links e painel de presentes.
+        let people = [], links = [], giftContext = null, giftReturn = null, giftBusy = false, giftUnsub = null;
+
+        // Codificação Base64 URL-safe para transportar dados no fragmento do link.
+        const b64 = a => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        const unb = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+
+        // Exibe mensagens de erro sem interpretar HTML.
+        function err(s = '') {
+            $('error').textContent = s;
+        }
+
+        // 03. Cadastro: renderiza a lista e permite remover participantes.
+        function render() {
+            $('count').textContent = `Participantes (${people.length})`;
+            $('people').replaceChildren();
+            people.forEach((p, i) => {
+                let r = document.createElement('div');
+                r.className = 'row';
+                let s = document.createElement('span');
+                s.textContent = p.name + ' · +' + p.phone;
+                let b = document.createElement('button');
+                b.className = 'secondary';
+                b.textContent = 'Remover';
+                b.onclick = () => {
+                    people.splice(i, 1);
+                    render();
+                };
+                r.append(s, b);
+                $('people').append(r);
+            });
+        }
+
+        // Normaliza telefone brasileiro e rejeita nomes ou números duplicados.
+        $('add').onclick = () => {
+            err();
+            let name = $('person').value.trim(), phone = $('phone').value.replace(/\D/g, '');
+            if (phone.length === 10 || phone.length === 11)
+                phone = '55' + phone;
+            if (!name || !/^[1-9]\d{11,14}$/.test(phone))
+                return err('Informe nome e WhatsApp válido com DDD.');
+            if (people.some(p => p.phone === phone || p.name.toLowerCase() === name.toLowerCase()))
+                return err('Nome ou telefone já cadastrado. Use nomes distintos.');
+            people.push({
+                name, phone
+            });
+            $('person').value = $('phone').value = '';
+            render();
+            $('person').focus();
+        };
+
+        // 04. Sorteio: aleatoriedade criptográfica sem viés de módulo.
+        function rand(n) {
+            let a = new Uint32Array(1), limit = 4294967296 - 4294967296 % n;
+            do {
+                crypto.getRandomValues(a);
+            } while (a[0] >= limit);
+            return a[0] % n;
+        }
+
+        // Criptografa o resultado com AES-GCM. A chave acompanha o link; quem possui o link pode ler o resultado.
+        async function token(data) {
+            let key = await crypto.subtle.generateKey({
+                name: 'AES-GCM', length: 256
+            }, true, ['encrypt']);
+            let iv = crypto.getRandomValues(new Uint8Array(12));
+            let cipher = await crypto.subtle.encrypt({
+                name: 'AES-GCM', iv
+            }, key, enc.encode(JSON.stringify(data)));
+            return [b64(new Uint8Array(await crypto.subtle.exportKey('raw', key))), b64(iv), b64(new Uint8Array(cipher))].join('.');
+        }
+
+        // 05. WhatsApp: abre mensagem individual; não confirma a entrega.
+        function showLinks() {
+            $('setup').hidden = true;
+            $('sending').hidden = false;
+            $('links').replaceChildren();
+            links.forEach((p, i) => {
+                let r = document.createElement('div');
+                r.className = 'row';
+                let s = document.createElement('span');
+                s.textContent = p.name;
+                let b = document.createElement('button');
+                b.textContent = p.opened ? 'Abrir novamente' : 'Enviar WhatsApp';
+                b.onclick = () => {
+                    window.open('https://wa.me/' + p.phone + '?text=' + encodeURIComponent(`🎁 Olá, ${p.name}! Seu amigo secreto foi sorteado. Revele seu resultado pelo link individual: ${p.url}\n🤫 Não compartilhe seu link!`), '_blank', 'noopener,noreferrer');
+                    p.opened = true;
+                    b.textContent = 'Abrir novamente';
+                    save();
+                };
+                r.append(s, b);
+                $('links').append(r);
+            });
+        }
+
+        // Persiste os links no navegador para permitir reenvio.
+        function save() {
+            try {
+                localStorage.setItem('amigo-secreto-links-v1', JSON.stringify(links));
+            }
+            catch {
+                err('Não foi possível salvar os links neste navegador. Não feche a página antes de enviar.');
+            }
+        }
+
+        // Valida os campos, embaralha os índices e cria os links individuais.
+        $('draw').onclick = async () => {
+            err();
+            if (!$('giftValue').checkValidity())
+                return err('Informe um valor válido para o presente.');
+            if (people.length < 2)
+                return err('Adicione pelo menos dois participantes.');
+            let base;
+            try {
+                base = new URL($('base').value);
+                if (base.protocol !== 'https:')
+                    throw Error();
+                base.hash = '';
+            }
+            catch {
+                return err('Informe o endereço HTTPS público do aplicativo.');
+            }
+            if (!crypto.subtle)
+                return err('Abra o aplicativo em HTTPS para realizar o sorteio.');
+            $('draw').disabled = true;
+            try {
+                let order;
+                do {
+                    order = people.map((_, i) => i);
+                    for (let i = order.length - 1; i > 0; i--) {
+                        let j = rand(i + 1);
+                        [order[i], order[j]] = [order[j], order[i]];
+                    }
+                } while (order.some((v, i) => v === i));
+                const giftEvent = await createGiftEvent(people);
+                links = await Promise.all(people.map(async (p, i) => ({
+                    name: p.name, phone: p.phone, giftEvent: giftEvent.id, url: base.href + '#r=' + await token({
+                        person: p.name, target: people[order[i]].name, event: $('event').value, date: $('eventDate').value, value: $('giftValue').value, gift: giftEvent.members[i]
+                    })
+                })));
+                save();
+                people = [];
+                showLinks();
+            }
+            catch (e) {
+                err(e.message || 'Não foi possível realizar o sorteio. Tente novamente.');
+            }
+            finally {
+                $('draw').disabled = false;
+            }
+        };
+
+        // Remove somente os links locais; links enviados continuam válidos.
+        $('reset').onclick = () => {
+            if (confirm('Apagar os links salvos e iniciar outro sorteio? Os links já enviados continuarão válidos.')) {
+                localStorage.removeItem('amigo-secreto-links-v1');
+                location.reload();
+            }
+        };
+
+        // 06. Inicialização: distingue link de participante e painel do organizador.
+        async function init() {
+            if (location.hash.startsWith('#r=')) {
+                $('setup').hidden = true;
+                $('result').hidden = false;
+                try {
+                    let [k, iv, c] = location.hash.slice(3).split('.').map(unb);
+                    let key = await crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['decrypt']);
+                    let d = JSON.parse(dec.decode(await crypto.subtle.decrypt({
+                        name: 'AES-GCM', iv
+                    }, key, c)));
+                    $('hello').textContent = 'Olá, ' + d.person + '!';
+                    $('info').textContent = [d.event, d.date ? 'Data: ' + d.date.split('-').reverse().join('/') : null, d.value !== undefined && d.value !== '' ? 'Presente: ' + Number(d.value).toLocaleString('pt-BR', {
+                            style: 'currency', currency: 'BRL'
+                        }) : null, d.details].filter(Boolean).join(' · ');
+                    $('reveal').onclick = () => {
+                        $('nameResult').textContent = d.target;
+                        $('nameResult').hidden = false;
+                        $('secret').hidden = false;
+                        $('reveal').hidden = true;
+                        giftContext = d.gift || null;
+                        $('giftActions').hidden = !giftContext;
+                    };
+                }
+                catch {
+                    $('reveal').hidden = true;
+                    err('Link inválido ou incompleto. Solicite o link original.');
+                }
+                return;
+            }
+            if (location.protocol === 'https:')
+                $('base').value = location.href.split('#')[0];
+            try {
+                let saved = JSON.parse(localStorage.getItem('amigo-secreto-links-v1') || '[]');
+                if (saved.length) {
+                    links = saved;
+                    showLinks();
+                }
+            }
+            catch {
+            }
+        }
+
+        // 07. Configuração pública do Firebase. A proteção depende das regras do Firestore.
+        const firebaseConfig = {
+            apiKey: "AIzaSyAO0c8WRYgkEUG1or_oeLsebj38azopG_8",
+            authDomain: "amigo-secreto-leite.firebaseapp.com",
+            projectId: "amigo-secreto-leite",
+            storageBucket: "amigo-secreto-leite.firebasestorage.app",
+            messagingSenderId: "49626286468",
+            appId: "1:49626286468:web:43d61f5bfeb66dc6a075d1"
+        };
+        let backend;
+
+        // Carrega os SDKs sob demanda e autentica anonimamente.
+        async function dbReady() {
+            if (backend)
+                return backend;
+            if (firebaseConfig.projectId === 'COLE_AQUI')
+                throw Error('Configure o Firebase no arquivo index.html antes de sortear.');
+            const [a, b, c] = await Promise.all([import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'), import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'), import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js')]);
+            const app = a.initializeApp(firebaseConfig), auth = b.getAuth(app);
+            await auth.authStateReady();
+            if (!auth.currentUser)
+                await b.signInAnonymously(auth);
+            return backend = {
+                ...c, db: c.getFirestore(app), uid: auth.currentUser.uid
+            };
+        }
+
+        // Identificadores aleatórios para eventos e participantes.
+        const randomId = () => b64(crypto.getRandomValues(new Uint8Array(24)));
+
+        // Cria evento, sugestões e credenciais de edição em lote. Não grava os pares do sorteio.
+        async function createGiftEvent(people) {
+            const f = await dbReady(), id = randomId(), batch = f.writeBatch(f.db), members = people.map(() => ({
+                event: id, id: randomId(), secret: randomId()
+            }));
+            batch.set(f.doc(f.db, 'events', id), {
+                owner: f.uid
+            });
+            people.forEach((p, i) => {
+                const m = members[i];
+                batch.set(f.doc(f.db, 'events', id, 'gifts', m.id), {
+                    name: p.name, suggestion: ''
+                });
+                batch.set(f.doc(f.db, 'events', id, 'claims', m.id), {
+                    secret: m.secret, owner: ''
+                });
+            });
+            await batch.commit();
+            return {
+                id, members
+            };
+        }
+
+        // 08. Presentes: traduz erros comuns do Firebase.
+        function giftError(e) {
+            const code = e?.code || '';
+            if (code.includes('permission-denied'))
+                return 'Acesso negado. Confira as regras publicadas no Firestore.';
+            if (code.includes('operation-not-allowed'))
+                return 'Ative a autenticação anônima no Firebase.';
+            if (code.includes('unavailable') || code.includes('network'))
+                return 'Sem conexão com o Firebase. Verifique a internet e tente novamente.';
+            return e?.message || 'Não foi possível acessar as sugestões.';
+        }
+
+        // Renderiza sugestões em ordem alfabética usando texto seguro.
+        function renderGifts(snap) {
+            $('wishlist').replaceChildren();
+            const rows = snap.docs.map(d => d.data()).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+            $('giftStatus').textContent = rows.filter(p => p.suggestion).length + ' de ' + rows.length + ' participantes informaram sugestões.';
+            for (const p of rows) {
+                const row = document.createElement('div');
+                row.className = 'row';
+                const span = document.createElement('span'), name = document.createElement('strong'), desc = document.createElement('p');
+                name.textContent = p.name;
+                desc.textContent = p.suggestion || 'Ainda não informou sugestões.';
+                span.append(name, desc);
+                row.append(span);
+                $('wishlist').append(row);
+            }
+        }
+
+        // Abre edição individual ou lista compartilhada com atualização em tempo real.
+        async function openGifts(edit, admin = false) {
+            if (giftBusy)
+                return;
+            err();
+            giftReturn = admin ? 'sending' : 'result';
+            const event = admin ? links[0]?.giftEvent : giftContext?.event;
+            if (!event)
+                return err('Este sorteio antigo não possui lista de presentes.');
+            giftBusy = true;
+            giftUnsub?.();
+            giftUnsub = null;
+            $(giftReturn).hidden = true;
+            $('giftPanel').hidden = false;
+            $('giftEdit').hidden = true;
+            $('closeGifts').disabled = true;
+            $('giftTitle').textContent = edit ? 'Minha sugestão de presente' : 'Lista de presentes';
+            $('wishlist').replaceChildren();
+            $('giftStatus').textContent = 'Carregando…';
+            try {
+                const f = await dbReady();
+                if (edit) {
+                    const snap = await f.getDocFromServer(f.doc(f.db, 'events', event, 'gifts', giftContext.id));
+                    if (!snap.exists())
+                        throw Error('Participante não encontrado.');
+                    $('suggestion').value = snap.data().suggestion || '';
+                    $('giftEdit').hidden = false;
+                    $('giftStatus').textContent = 'Você pode editar ou apagar sua sugestão quando quiser.';
+                }
+                else {
+                    giftUnsub = f.onSnapshot(f.collection(f.db, 'events', event, 'gifts'), {
+                        includeMetadataChanges: true
+                    }, snap => {
+                        renderGifts(snap);
+                        if (snap.metadata.fromCache)
+                            $('giftStatus').textContent += ' · Aguardando conexão';
+                    }, e => {
+                        $('giftStatus').textContent = giftError(e);
+                    });
+                }
+            }
+            catch (e) {
+                $('giftStatus').textContent = giftError(e);
+            }
+            finally {
+                giftBusy = false;
+                $('closeGifts').disabled = false;
+            }
+        }
+
+        // 09. Eventos dos botões do painel de presentes.
+        $('myGift').onclick = () => openGifts(true);
+        $('viewGifts').onclick = () => openGifts(false);
+        $('adminList').onclick = () => openGifts(false, true);
+        $('closeGifts').onclick = () => {
+            if (giftBusy)
+                return;
+            giftUnsub?.();
+            giftUnsub = null;
+            $('giftPanel').hidden = true;
+            $(giftReturn).hidden = false;
+            err();
+        };
+
+        // Salva a credencial de edição e a sugestão na mesma operação atômica.
+        $('saveGift').onclick = async () => {
+            if (giftBusy)
+                return;
+            giftBusy = true;
+            $('saveGift').disabled = true;
+            $('closeGifts').disabled = true;
+            $('suggestion').disabled = true;
+            $('giftStatus').textContent = 'Salvando…';
+            try {
+                const f = await dbReady(), m = giftContext, batch = f.writeBatch(f.db);
+                batch.update(f.doc(f.db, 'events', m.event, 'claims', m.id), {
+                    secret: m.secret, owner: f.uid
+                });
+                batch.update(f.doc(f.db, 'events', m.event, 'gifts', m.id), {
+                    suggestion: $('suggestion').value.trim()
+                });
+                await batch.commit();
+                $('giftStatus').textContent = '✓ Sugestão salva! Você pode voltar e consultar a lista.';
+            }
+            catch (e) {
+                $('giftStatus').textContent = giftError(e);
+            }
+            finally {
+                giftBusy = false;
+                $('saveGift').disabled = false;
+                $('closeGifts').disabled = false;
+                $('suggestion').disabled = false;
+            }
+        };
+
+        // 10. Inicia o aplicativo após registrar os eventos.
+        init();
+    </script>
+</body>
+</html>
